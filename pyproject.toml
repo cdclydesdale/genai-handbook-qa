@@ -13,6 +13,7 @@ dependencies = [
 [dependency-groups]
 dev = ["pytest==8.4.2"]
 reporting = [
+    "allure-pytest>=2.16.2",
     "pytest-cov>=7.1.0",
     "pytest-html>=4.2.0",
 ]

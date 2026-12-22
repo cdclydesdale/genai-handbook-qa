@@ -20,7 +20,7 @@ flowchart TD
     subgraph CI["GitHub Actions"]
         G["Handbook QA"] --> H["Offline pytest"]
         H --> I["Temporary Docker MLflow<br/>on runner port 5001"]
-        H --> J["Pytest HTML, coverage<br/>and manifest"]
+        H --> J["Allure, pytest HTML,<br/>coverage and manifest"]
         J --> K["GitHub artifacts and summary"]
         L["Separate manual probe<br/>live_check.py"]
     end
@@ -74,7 +74,7 @@ flowchart TD
 | Docker and Docker Compose | Build the test runner and expose the MLflow service on port 5001 |
 | Git, GitHub and GitHub Actions | Version the project and run the locked offline pytest suite in CI |
 
-Markdown holds the policy text and prompt files use plain text. JSON keeps model inputs separate from reference facts and expected scores. The current responder and scorer run locally. A separate manual workflow can call OpenAI. Live pytest cases, a live judge, Allure and pytest-xdist are planned for Phase 3.
+Markdown holds the policy text and prompt files use plain text. JSON keeps model inputs separate from reference facts and expected scores. The current responder and scorer run locally. A separate manual workflow can call OpenAI. Live pytest cases, a live judge and pytest-xdist are planned for Phase 3.
 
 ## Clone and set up
 
@@ -142,7 +142,7 @@ See [the plan](docs/plan.md) and [Notion](https://app.notion.com/p/43ed4a5991888
 
 Install uv with `brew install uv` on macOS. Docker and GitHub Actions use uv 0.13.9. Commit pyproject.toml and uv.lock together. The lock targets macOS and Linux on Python 3.12. Use `uv add PACKAGE` for runtime dependencies and `uv add --dev PACKAGE` for testing. Run `uv lock --check` after edits. Docker installs the locked environment during the image build. The GitHub Actions smoke job uses the same lock and runs without model credentials.
 
-The locked `reporting` group includes pytest-html and pytest-cov. Install it with `uv sync --locked --group reporting`. Allure and parallel execution are planned separately.
+The locked `reporting` group includes allure-pytest, pytest-html and pytest-cov. Install it with `uv sync --locked --group reporting`. Install the separate Allure CLI as shown below.
 
 ## Handbook unit tests
 
@@ -272,6 +272,23 @@ open reports/coverage/index.html
 
 The default uses SQLite and excludes live tests. For Docker-hosted tracking, start the server with `docker compose up -d --build --wait mlflow`, then run `HANDBOOK_OFFLINE=0 MLFLOW_TRACKING_URI=http://127.0.0.1:5001 bash report.sh`. The responder stays deterministic. Filter the standalone pytest report by outcome. Select a module in coverage to inspect missing lines. Keep the entire coverage folder together. Reports are ignored by Git. Review failure logs, paths, environment metadata and source code for secrets before sharing.
 
+### Phase 3A · Offline Allure reporting (MLF-18)
+
+Install Node.js and a Java runtime (Java 17 or newer recommended). On macOS with Homebrew, use `brew install node` and `brew install --cask temurin` if needed. From a clean checkout run the following.
+
+```bash
+uv sync --locked --group reporting
+npm install --global --ignore-scripts allure-commandline@2.34.1
+allure --version
+bash report.sh
+uv run --locked --group reporting python ci_reports.py
+open reports/reviewed/allure/index.html
+```
+
+The last command is for macOS. Elsewhere open the single HTML file in a browser. Select **Suites** and search for TC01 or RG01 to see the steps. For the full local details, use `allure serve reports/allure-results/offline`. Treat local results as private. Only the reviewed version belongs in CI.
+
+Each report run clears the offline Allure input directory. If pytest fails, still run the preparation command. It generates the report before returning a nonzero status for failing or incomplete suites. The reviewed report retains case IDs, step names and trace IDs but omits fixture payloads and captured output. To enable local trace links for a persistent server, run `HANDBOOK_OFFLINE=0 MLFLOW_UI_URL=http://127.0.0.1:5001 bash report.sh` with Compose running and use the full local report.
+
 ## CI tests and reports
 
 **Normal runs make zero paid model calls.** Open [Handbook QA](https://github.com/cdclydesdale/genai-handbook-qa/actions/workflows/smoke.yml) to run the suite or review an existing run.
@@ -300,6 +317,8 @@ Under **Artifacts**, download `handbook-<commit SHA>` within **7 days**. Extract
 
 | File | What to look for |
 |---|---|
+| `allure/index.html` | Open the standalone offline report to inspect suites, steps and failures. |
+| `allure-results/offline/` | Sanitized result JSON for regenerating the report with Allure CLI. |
 | `tests.html` | Filter by outcome and locate the failed pytest case ID. Open the job log for the full assertion. |
 | `coverage/index.html` | Select a Python module to see uncovered lines. Keep the coverage folder together. |
 | `manifest.json` | Check the commit, individual outcomes, MLflow IDs and checksums for the lockfile, fixtures and report files. |
@@ -314,9 +333,9 @@ Before use, restrict the `handbook-live` environment to main, require approval, 
 
 Open [Manual handbook provider check](https://github.com/cdclydesdale/genai-handbook-qa/actions/workflows/live.yml), select main and confirm only if you authorize a charge. [live_check.py](live_check.py) sends one request with up to 1,024 prompt bytes and 64 completion tokens, without retries. It checks the expected day count. The summary distinguishes `pass`, `quality_failure` and `provider_error`. Provider errors receive no score. This probe uses temporary SQLite tracking and produces no pytest or Allure report.
 
-### Planned Phase 3 reporting · MLF-18 and MLF-20
+### Planned Phase 3B reporting · MLF-20
 
-The proposed workflow keeps offline pytest as the default. After it passes, an approved manual run on main with `run_live` enabled would run live pytest serially through a budgeted gateway accessible to the runner. A GitHub-hosted runner cannot reach the developer’s Mac at localhost.
+The offline Allure report is available today. The proposed workflow keeps offline pytest as the default. After it passes, an approved manual run on main with `run_live` enabled would run live pytest serially through a budgeted gateway accessible to the runner. A GitHub-hosted runner cannot reach the developer’s Mac at localhost.
 
 Each job will publish its own Allure report and sanitized raw results under `allure-results/offline` or `allure-results/live`. A reporting job will combine raw results from the same run and commit, keeping matching case IDs distinct by mode. It will preserve failures and publish available reports even when tests fail.
 

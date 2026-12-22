@@ -117,3 +117,40 @@ def evaluation_result(case, request):
     result = rows[0]
     request.node.user_properties.extend([("run_id", run_id), ("trace_id", result["trace_id"])])
     return result
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item):
+    """Keep ordinary pytest installs independent of the reporting group."""
+    if not item.config.getoption("--alluredir", default=None):
+        return
+    import allure
+
+    title = item.name.removeprefix("test_").replace("_", " ")
+    allure.dynamic.title(title)
+    allure.dynamic.label("pytest_id", item.nodeid)
+    allure.dynamic.suite("Offline · " + item.path.stem.removeprefix("test_"))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
+    if not item.config.getoption("--alluredir", default=None):
+        return (yield)
+    import allure
+
+    title = item.name.removeprefix("test_").replace("_", " ")
+    row = item.funcargs.get("evaluation_result")
+    if row:
+        allure.dynamic.parameter("trace_id", row["trace_id"], excluded=True)
+        with allure.step(f"Expected {item.funcargs['expected']['verdict']}, actual {row['verdict']}"):
+            pass
+        if os.getenv("MLFLOW_UI_URL") == "http://127.0.0.1:5001" and os.getenv("HANDBOOK_OFFLINE") == "0":
+            import mlflow
+
+            run = mlflow.get_run(row["run_id"])
+            allure.dynamic.link(
+                f"http://127.0.0.1:5001/#/experiments/{run.info.experiment_id}/traces?selectedTraceId={row['trace_id']}",
+                name="MLflow trace",
+            )
+    with allure.step("Check " + title):
+        return (yield)
