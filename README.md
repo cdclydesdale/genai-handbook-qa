@@ -2,6 +2,63 @@
 
 Phase 1 starts with a tracking smoke test. It writes a tagged run and a JSON artifact, then downloads and validates it. No model or API key is required. [Eight labeled handbook cases](datasets/README.md) are available. Run `uv run --locked pytest -m unit` to validate them. An offline trace is available for TC01. Offline scoring and Chroma retrieval are available. See [CI tests and reports](#ci-tests-and-reports) to run the suite and inspect failures.
 
+## Architecture
+
+### Current · Local development and isolated CI
+
+The same address, `127.0.0.1:5001`, points to different servers on a developer’s machine and a GitHub runner. The runner starts a fresh MLflow service for each full offline suite. It cannot see the local gateway, experiments or budget.
+
+```mermaid
+flowchart TD
+    subgraph Local["Developer machine"]
+        A["Local pytest"] -->|SQLite mode| B["Local SQLite tracking"]
+        A -->|HTTP mode| C["Docker MLflow on port 5001"]
+        C --> D["Persistent volume<br/>SQLite and artifacts"]
+        E["Manual gateway request"] --> F["Local MLflow AI Gateway<br/>genai-handbook-qa"]
+        C -. hosts .-> F
+    end
+    subgraph CI["GitHub Actions"]
+        G["Handbook QA"] --> H["Offline pytest"]
+        H --> I["Temporary Docker MLflow<br/>on runner port 5001"]
+        H --> J["Pytest HTML, coverage<br/>and manifest"]
+        J --> K["GitHub artifacts and summary"]
+        L["Separate manual probe<br/>live_check.py"]
+    end
+    F -->|Monthly USD 10 policy| M["OpenAI"]
+    L -->|Direct paid request| M
+```
+
+The local gateway has been tested with `gpt-6.1-sol`. The separate manual CI probe uses its own provider configuration and **bypasses the local budget**. The default offline suite makes no paid calls. See [CI tests and reports](#ci-tests-and-reports) for triggers and downloads.
+
+### Proposed · Phase 4 private AWS deployment
+
+Keep offline tests independent of AWS. Route approved live evaluations and local live requests through one persistent gateway so they share usage history and a single monthly spending policy. This design is planned. No AWS deployment is required to run the current project.
+
+```mermaid
+flowchart TD
+    A["GitHub Actions"] --> B["Default offline pytest"]
+    B --> C["Disposable Docker MLflow"]
+    B -->|After passing and manual approval| D["Live pytest on main"]
+    D -->|Short-lived AWS role via OIDC| E["Private connection<br/>and authenticated HTTPS"]
+    F["Authorized developer"] --> E
+    subgraph VPC["AWS VPC · private subnets"]
+        E --> G["EC2 running MLflow in Docker<br/>tracking and AI Gateway"]
+        G -->|TLS| H["Private RDS PostgreSQL<br/>runs and traces"]
+    end
+    G -->|Artifact proxy| I["Private S3 artifacts"]
+    G -->|Scoped role| J["AWS Secrets Manager"]
+    G -->|Budgeted outbound HTTPS| K["OpenAI"]
+    B --> L["Offline Allure report"]
+    D --> M["Live Allure report"]
+    L --> N["Actions summary and reports"]
+    M --> N
+```
+
+- **Network and identity.** Terraform provisions the private network and security groups. GitHub OIDC supplies temporary credentials. A separate private route and service authentication are required. Keep SSH, MLflow and PostgreSQL off the public internet. Use Systems Manager Session Manager for administration.
+- **Spending.** Verify the shared USD 10 monthly gateway policy before enabling paid CI. Retire direct calls and avoid separate local and cloud allowances. Track AWS hosting costs separately.
+- **Reports.** Preserve the existing HTML and coverage reports. Phase 3 adds Allure. Combine the two sets of raw results only when both modes run on the same commit. An offline-only run shows live testing as “Not requested”.
+- **Release checks.** Verify denied access, secret redaction, backup recovery and persistence across redeployments. The [Notion project](https://app.notion.com/p/43ed4a59918880769451f3daf96b0602) tracks MLF-22 through MLF-34.
+
 ## Tech stack
 
 | Technology | Role in this project |
