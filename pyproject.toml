@@ -12,6 +12,9 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest==8.4.2"]
+parallel = [
+    "pytest-xdist>=3.9.0",
+]
 reporting = [
     "allure-pytest>=2.16.2",
     "pytest-cov>=7.1.0",
@@ -37,7 +40,7 @@ markers = [
 
 [tool.coverage.run]
 source = ["."]
-omit = ["tests/*", ".venv/*", ".local/*", "reports/*", "verify_baseline.py", "ci_reports.py", "verify_ci.py"]
+omit = ["tests/*", ".venv/*", ".local/*", "reports/*", "verify_baseline.py", "ci_reports.py", "verify_ci.py", "benchmark_units.py"]
 
 [tool.coverage.report]
 show_missing = true

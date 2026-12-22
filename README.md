@@ -74,7 +74,7 @@ flowchart TD
 | Docker and Docker Compose | Build the test runner and expose the MLflow service on port 5001 |
 | Git, GitHub and GitHub Actions | Version the project and run the locked offline pytest suite in CI |
 
-Markdown holds the policy text and prompt files use plain text. JSON keeps model inputs separate from reference facts and expected scores. The current responder and scorer run locally. A separate manual workflow can call OpenAI. Live pytest cases, a live judge and pytest-xdist are planned for Phase 3.
+Markdown holds the policy text and prompt files use plain text. JSON keeps model inputs separate from reference facts and expected scores. The current responder and scorer run locally. A separate manual workflow can call OpenAI. Optional pytest-xdist workers run isolated unit tests. Live pytest cases and a live judge are planned for Phase 3B.
 
 ## Clone and set up
 
@@ -288,6 +288,22 @@ open reports/reviewed/allure/index.html
 The last command is for macOS. Elsewhere open the single HTML file in a browser. Select **Suites** and search for TC01 or RG01 to see the steps. For the full local details, use `allure serve reports/allure-results/offline`. Treat local results as private. Only the reviewed version belongs in CI.
 
 Each report run clears the offline Allure input directory. If pytest fails, still run the preparation command. It generates the report before returning a nonzero status for failing or incomplete suites. The reviewed report retains case IDs, step names and trace IDs but omits fixture payloads and captured output. To enable local trace links for a persistent server, run `HANDBOOK_OFFLINE=0 MLFLOW_UI_URL=http://127.0.0.1:5001 bash report.sh` with Compose running and use the full local report.
+
+### Phase 3A · Optional parallel unit tests (MLF-19)
+
+The default stays serial. Run the same isolated unit cases with or without two pytest-xdist workers. The third command runs three comparisons in each mode and checks Allure case IDs and outcomes against the serial baseline.
+
+```bash
+uv run --locked pytest -m unit
+uv run --locked --group parallel pytest -n 2 -m unit
+uv run --locked --group parallel --group reporting python benchmark_units.py
+```
+
+The benchmark prints the directory containing `summary.json`, per-run JUnit XML and Allure results. Each parallel run writes separate `gw0` and `gw1` folders. To inspect one run, pass both worker directories to `allure serve`. Avoid combining repeated benchmark runs into one test count.
+
+On the development Mac all 44 cases passed in each run. Median wall time including pytest startup was 1.923 s serial and 2.275 s with two workers. Recheck on your hardware before changing CI defaults.
+
+Use one or two workers only with the unit marker. Worker tracking paths are isolated by run and worker. Keep the full suite, shared MLflow fixtures and coverage serial. Use `bash report.sh` for the complete report. Omit `-n` for the serial fallback.
 
 ## CI tests and reports
 

@@ -154,3 +154,33 @@ def pytest_runtest_call(item):
             )
     with allure.step("Check " + title):
         return (yield)
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config):
+    workers = config.getoption("numprocesses", default=0)
+    if not workers and not hasattr(config, "workerinput"):
+        return
+    if (config.getoption("markexpr") not in {"unit", "unit and not live"}
+            or config.getoption("--run-live") or workers not in (None, 0, 1, 2)):
+        raise pytest.UsageError("Use -n 2 -m unit for isolated tests. Run other suites serially.")
+    worker = getattr(config, "workerinput", {}).get("workerid")
+    if worker:
+        from pathlib import Path
+
+        root = Path(config.rootpath, "reports", "workers", config.workerinput["testrunuid"], worker).resolve()
+        root.mkdir(parents=True, exist_ok=True)
+        os.environ["MLFLOW_TRACKING_URI"] = f"sqlite:///{root}/mlflow.db"
+        os.environ["HANDBOOK_OFFLINE"] = "0"
+        if config.getoption("--alluredir", default=None):
+            config.option.allure_report_dir = str(Path(config.option.allure_report_dir) / worker)
+
+
+def pytest_collection_finish(session):
+    if not hasattr(session.config, "workerinput"):
+        return
+    for item in session.items:
+        if (not item.get_closest_marker("unit")
+                or any(item.get_closest_marker(m) for m in ("integration", "live", "evaluation"))
+                or set(item.fixturenames) & {"mlflow_client", "mlflow_run", "evaluation_result"}):
+            raise pytest.UsageError(f"Serial-only test selected for parallel execution: {item.nodeid}")
