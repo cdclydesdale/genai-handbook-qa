@@ -36,7 +36,7 @@ markers = [
 
 [tool.coverage.run]
 source = ["."]
-omit = ["tests/*", ".venv/*", ".local/*", "reports/*", "verify_baseline.py"]
+omit = ["tests/*", ".venv/*", ".local/*", "reports/*", "verify_baseline.py", "ci_reports.py", "verify_ci.py"]
 
 [tool.coverage.report]
 show_missing = true

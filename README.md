@@ -213,3 +213,11 @@ open reports/coverage/index.html
 ```
 
 The default uses SQLite and excludes live tests. For Docker-hosted tracking, start the server with `docker compose up -d --build --wait mlflow`, then run `HANDBOOK_OFFLINE=0 MLFLOW_TRACKING_URI=http://127.0.0.1:5001 bash report.sh`. The responder stays deterministic. Filter the standalone pytest report by outcome. Select a module in coverage to inspect missing lines. Keep the entire coverage folder together. Reports are ignored by Git. Review failure logs, paths, environment metadata and source code for secrets before sharing.
+
+### Phase 2 · MLF-09 · GitHub Actions
+
+Handbook QA runs isolated units on push and the offline suite against a temporary Docker MLflow server on pushes, pull requests and manual runs. Download the handbook artifact from Actions within seven days. The summary lists ephemeral MLflow run IDs. The upload strips pytest environment metadata and logs, checks common key patterns and excludes raw XML and tracking storage. Coverage contains source code. Inspect it before sharing externally.
+
+To exercise the failure path, manually dispatch Handbook QA with regression checked. Only the runner changes RG01 from 20 to 99 expected days. Confirm that case fails, then dispatch the same SHA with regression unchecked.
+
+The separate Manual handbook provider check is disabled unless confirmed on main. Before use, protect the handbook-live environment with approval and main-only deployment, add OPENAI_API_KEY as an environment secret and HANDBOOK_MODEL as an environment variable for a compatible Chat Completions model. Never put credentials in workflow inputs. Limit each approval to one RG01 request, at most 1,024 prompt bytes and 64 completion tokens, without retries. Check model rates before approval. These limits bound usage, not a dollar amount. The job uses ephemeral SQLite for tracking and publishes only verdict and IDs. A provider error receives no quality score. The numeric check only tests the expected day count. Full live testing belongs to Phase 3.
