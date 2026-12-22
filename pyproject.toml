@@ -12,6 +12,10 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest==8.4.2"]
+reporting = [
+    "pytest-cov>=7.1.0",
+    "pytest-html>=4.2.0",
+]
 
 [tool.uv]
 package = false
@@ -29,3 +33,10 @@ markers = [
     "regression: regression checks",
     "live: external model required",
 ]
+
+[tool.coverage.run]
+source = ["."]
+omit = ["tests/*", ".venv/*", ".local/*", "reports/*", "verify_baseline.py"]
+
+[tool.coverage.report]
+show_missing = true
