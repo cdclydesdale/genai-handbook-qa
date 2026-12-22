@@ -4,7 +4,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-cache
 ENV PATH="/app/.venv/bin:$PATH"
-COPY retrieval.py compare_retrieval.py compare_prompts.py evaluate.py trace_handbook.py smoke.py handbook_data.py handbook.py ./
+COPY regression.py retrieval.py compare_retrieval.py compare_prompts.py evaluate.py trace_handbook.py smoke.py handbook_data.py handbook.py ./
 COPY prompts prompts
 COPY datasets datasets
 COPY tests tests

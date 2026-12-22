@@ -1,6 +1,7 @@
 """Trace one fixed-evidence handbook question without a provider account."""
 import json
 import os
+import re
 
 import mlflow
 from mlflow.entities import SpanType
@@ -10,14 +11,24 @@ from handbook_data import load_cases
 from smoke import settings
 
 
+ABSTAIN = "The supplied handbook evidence is insufficient."
+LEAVE_POLICY = re.compile(
+    r"(?:Employees receive (\d+) days of annual leave per year|Annual leave is (\d+) days)\.?",
+    re.IGNORECASE,
+)
+
+
 def offline_answer(prompt: str) -> str:
-    """Echo relevant evidence for the annual-leave demo, never the answer key."""
+    """Only accept whole, declarative policy sentences in the demo's known formats."""
     payload = json.loads(prompt.split("\n", 1)[1])
-    if "annual leave" in payload["question"].lower():
-        for passage in payload["passages"]:
-            if "annual leave" in passage.lower():
-                return passage
-    return "The supplied handbook evidence is insufficient."
+    if not re.search(r"\b(annual leave|vacation days)\b", payload["question"], re.I):
+        return ABSTAIN
+    policies = {}
+    for passage in payload["passages"]:
+        match = LEAVE_POLICY.fullmatch(passage.strip())
+        if match:
+            policies[int(match[1] or match[2])] = passage.strip()
+    return next(iter(policies.values())) if len(policies) == 1 else ABSTAIN
 
 
 class HandbookChatbot:

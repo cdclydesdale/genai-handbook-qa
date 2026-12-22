@@ -16,3 +16,4 @@
 !compare_prompts.py
 !retrieval.py
 !compare_retrieval.py
+!regression.py

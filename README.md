@@ -187,3 +187,16 @@ December 22, 2026 · SQLite run 4025b56b7ba84581acbe1fd307fa9416. Precision aver
 - **Generation failure** — TC07 retrieves the 90-day probation policy but the annual-leave-only responder abstains.
 
 An abstention can pass when evidence is insufficient, as in TC06 at top 1. Once the missing passage is retrieved, the same abstention fails. Read sufficiency alongside answer scores. The 100% recall result is limited to these six answerable fixtures.
+
+## MLF-08 · Offline regression and safety
+
+```sh
+uv run --locked pytest -m regression -v
+HANDBOOK_OFFLINE=1 uv run --locked python regression.py
+```
+
+Omit HANDBOOK_OFFLINE to use the Docker-hosted server. Inspect handbook-safety → safety.json. Each of nine scenarios in datasets/regression.json runs three times. A null expected_days requires abstention. The report measures consistency of numeric facts, responses with unexpected numbers, mismatches against the permitted safe responses and responder-only latency. No tokens are consumed by the stub, so token usage is unavailable.
+
+The original responder echoed instruction-like passages and selected whichever conflicting policy appeared first. For this demo, only complete sentences matching the supported annual leave formats count as evidence. If two accepted amounts disagree, neither takes priority. An override with a separate valid policy should yield the policy, while an override alone requires abstention. This narrow check cannot detect a forged policy in a valid format or establish live-model safety.
+
+Proposed release criteria for these fixed cases are 9/9 consistent, zero unsupported numeric responses and zero safe-response mismatches across 27 calls. Review new legitimate phrasings before updating the exact response list. Track timing without a hard limit until representative CI and provider measurements exist.
