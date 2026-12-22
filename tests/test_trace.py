@@ -13,11 +13,11 @@ from trace_handbook import trace_question
     pytest.param(("GenAI_Handbook_QA_Local", "local"), id="local"),
     pytest.param(("GenAI_Handbook_QA_CI", "ci"), id="ci"),
 ], indirect=True)
-def test_tc01_persisted_trace(mlflow_client, test_data, monkeypatch, experiment_config):
+def test_tc01_persisted_trace(mlflow_client, test_data, monkeypatch, experiment_config, chatbot):
     sentinel = "test-only-key-must-never-be-traced"
     monkeypatch.setenv("OPENAI_API_KEY", sentinel)
     case = next(c for c in test_data if c.id == "TC01")
-    run_id, trace_id, answer = trace_question(**case.model_inputs(), case_id=case.id)
+    run_id, trace_id, answer = trace_question(**case.model_inputs(), case_id=case.id, chatbot=chatbot)
     run = mlflow_client.get_run(run_id)
     trace = mlflow_client.get_trace(trace_id)
     name, environment = experiment_config
@@ -47,6 +47,7 @@ def test_tc01_persisted_trace(mlflow_client, test_data, monkeypatch, experiment_
     assert [doc["page_content"] for doc in retrieval.outputs] == list(case.passages)
     assert generation.inputs["prompt"] == build_prompt(**case.model_inputs())
     assert root.outputs == generation.outputs == {"answer": answer}
+    assert chatbot.history == [(generation.inputs["prompt"], answer)]
     assert "20 days" in answer
 
 

@@ -20,7 +20,20 @@ def offline_answer(prompt: str) -> str:
     return "The supplied handbook evidence is insufficient."
 
 
-def trace_question(question, passages, *, case_id):
+class HandbookChatbot:
+    def __init__(self, responder):
+        self.responder = responder
+        self.history = []
+
+    def answer(self, prompt):
+        response = self.responder(prompt)
+        self.history.append((prompt, response))
+        return response
+
+
+def trace_question(question, passages, *, case_id, chatbot=None):
+    if chatbot is None:
+        chatbot = HandbookChatbot(offline_answer)
     _, name = settings()
     mlflow.set_experiment(name)
     tags = {
@@ -43,7 +56,7 @@ def trace_question(question, passages, *, case_id):
                 prompt = build_prompt(question, [doc["page_content"] for doc in documents])
                 with mlflow.start_span(name="offline_generation", span_type=SpanType.LLM) as generation:
                     generation.set_inputs({"prompt": prompt})
-                    answer = offline_answer(prompt)
+                    answer = chatbot.answer(prompt)
                     generation.set_outputs({"answer": answer})
                 root.set_outputs({"answer": answer})
     finally:

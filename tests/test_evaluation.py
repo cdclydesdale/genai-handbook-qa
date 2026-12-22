@@ -30,16 +30,6 @@ def pytest_generate_tests(metafunc):
     metafunc.parametrize("case,expected", params)
 
 
-@pytest.fixture
-def evaluation_result(case, request):
-    from evaluate import calibrate
-
-    run_id, rows = calibrate([case])
-    result = rows[0]
-    request.node.user_properties.extend([("run_id", run_id), ("trace_id", result["trace_id"])])
-    return result
-
-
 def test_handbook_scores(case, expected, evaluation_result):
     row = evaluation_result
     context = f"{case.id} trace={row['trace_id']}"

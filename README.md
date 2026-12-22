@@ -117,3 +117,16 @@ From a clean checkout, run `git rev-parse HEAD`, `uv sync --locked` and then one
 - Mac pytest against Docker: start Docker Desktop, run `docker compose up --build -d --wait mlflow`, unset HANDBOOK_OFFLINE and MLFLOW_TRACKING_URI, then run `bash baseline.sh`. Use the Docker persistence procedure above with the run ID from smoke.txt. Run `docker compose build tests` before testing inside containers.
 
 The verifier checks matching test IDs, no skips or errors, independent runs and traces, stored inputs, answers, seven assessments per sample and their rationales. It checks the eight labeled examples, not live model quality. For MLF-11 compare the same commit and selected test IDs with CI. Retain the reports before removing the tracking store.
+
+## Pytest fixtures and suite selection
+
+Session fixtures load configuration (app_config), immutable handbook cases (test_data), a tracking client (mlflow_client) and a stateless offline responder (llm_client) only when requested. Each chatbot starts with empty history and clears it on teardown. Request mlflow_run for a test that needs its own active run. Helpers such as trace_question and calibrate already manage runs, so do not combine them with mlflow_run. The evaluation_result fixture scores one selected case.
+
+```sh
+uv run --locked pytest -m unit -v
+HANDBOOK_OFFLINE=1 uv run --locked pytest -m integration -v
+HANDBOOK_OFFLINE=1 uv run --locked pytest -m evaluation -v
+HANDBOOK_OFFLINE=1 uv run --locked pytest -q
+```
+
+Strict markers catch misspellings. Default selection excludes live tests. For future provider tests use `uv run --locked pytest -m live --run-live` only when credentials and spending limits are configured. Marker selection alone skips live tests. HANDBOOK_OFFLINE selects SQLite storage and does not authorize external calls. No live provider test is installed yet.
