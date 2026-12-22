@@ -1,6 +1,22 @@
 # MLflow GenAI QA
 
-Phase 1 starts with a tracking smoke test. It writes a tagged run and a JSON artifact, then downloads and validates it. No model or API key is required. [Eight labeled handbook cases](datasets/README.md) are available. Run `uv run --locked pytest -m unit` to validate them. An offline trace is available for TC01. Live generation and quality evaluation are planned.
+Phase 1 starts with a tracking smoke test. It writes a tagged run and a JSON artifact, then downloads and validates it. No model or API key is required. [Eight labeled handbook cases](datasets/README.md) are available. Run `uv run --locked pytest -m unit` to validate them. An offline trace is available for TC01. Offline scoring and Chroma retrieval are available. Live generation and live judging are planned.
+
+## Tech stack
+
+| Technology | Role in this project |
+|---|---|
+| Python 3.12 | Handbook parsing, prompt construction, offline response generation and evaluation |
+| uv | Manage dependencies in pyproject.toml and reproduce installations from uv.lock |
+| pytest | Run unit, integration and evaluation tests with fixtures, markers and JUnit XML reports |
+| MLflow | Track experiments, runs, artifacts, retrieval traces and assessment rationales |
+| SQLite | Store MLflow metadata locally or in the Docker tracking volume |
+| ChromaDB 1.5.9 | Index handbook sections by stable ID and retrieve passages for each question |
+| MiniLM (all-MiniLM-L6-v2, ONNX) | Represent questions and handbook sections as vectors for similarity search |
+| Docker and Docker Compose | Build the test runner and expose the MLflow service on port 5001 |
+| Git, GitHub and GitHub Actions | Version the project and run the locked offline pytest suite in CI |
+
+Markdown holds the policy text and prompt files use plain text. JSON keeps model inputs separate from reference facts and expected scores. The current responder and scorer run locally. Live LLM calls, an LLM judge, Allure and pytest-xdist are planned for Phase 3.
 
 ## Clone and set up
 
@@ -130,3 +146,44 @@ HANDBOOK_OFFLINE=1 uv run --locked pytest -q
 ```
 
 Strict markers catch misspellings. Default selection excludes live tests. For future provider tests use `uv run --locked pytest -m live --run-live` only when credentials and spending limits are configured. Marker selection alone skips live tests. HANDBOOK_OFFLINE selects SQLite storage and does not authorize external calls. No live provider test is installed yet.
+
+## Compare prompts
+
+Run `HANDBOOK_OFFLINE=1 uv run --locked python compare_prompts.py`. Read the [Phase 1 results and reviewed failure](docs/prompt-comparison.md). Both prompts scored 5/8 with the fixed offline responder. These generated answers are separate from the eight human-labeled calibration examples.
+
+### Environment settings
+
+| Variable | Use |
+|---|---|
+| HANDBOOK_OFFLINE | Set to 1 to use local SQLite |
+| MLFLOW_TRACKING_URI | Optional override, for example http://127.0.0.1:5001 |
+| MLFLOW_EXPERIMENT_NAME | Defaults to GenAI_Handbook_QA |
+| RUN_ENVIRONMENT | Defaults to local. CI sets ci |
+
+## Phase 2 · Search the handbook with ChromaDB
+
+From the project root, synchronize the updated lockfile. The comparison downloads MiniLM weights on first use, then computes embeddings locally. No API key or separate Chroma service is required. Each invocation builds a temporary cosine index and deletes it after the comparison. The MLflow artifacts remain available.
+
+```sh
+uv sync --locked
+HANDBOOK_OFFLINE=1 uv run --locked pytest -m retrieval -v
+HANDBOOK_OFFLINE=1 uv run --locked python compare_retrieval.py
+```
+
+The pytest suite uses deterministic vectors with real Chroma queries to avoid model downloads. The comparison uses the real 384-dimensional MiniLM encoder. HANDBOOK_OFFLINE selects SQLite tracking only. Omit it for the Docker dashboard on port 5001. To run in a container, rebuild with `docker compose build tests` and run `docker compose run --rm tests python compare_retrieval.py`. A disposable container may need to download weights again.
+
+Open retrieval-comparison in GenAI_Handbook_QA. Compare fixed.json, top1.json and top2.json by case ID. The retriever sees only the question and handbook. Each trace records the ranked passages and generation step. Reference facts are used after search. The original fixed-context tests remain available as controls.
+
+| Evidence | Mean precision | Mean recall | Sufficient | Answer checks passed |
+|---|---:|---:|---:|---:|
+| Fixed | 50% | 83.3% | 5/8 | 5/8 |
+| Top 1 | 75% | 91.7% | 5/8 | 5/8 |
+| Top 2 | 43.8% | 100% | 6/8 | 4/8 |
+
+December 22, 2026 · SQLite run 4025b56b7ba84581acbe1fd307fa9416. Precision averages eight cases, counting empty results as zero. Recall averages the six cases with reference facts. TC04 and TC05 have no supporting policy. Matching uses the exact handbook sentences. Repeated questions are intentional.
+
+- **Irrelevant** — TC04 retrieves annual leave for a maternity leave question. Nearest-neighbor search returns a match even when no policy applies.
+- **Incomplete** — TC06 retrieves only annual leave at top 1. Top 2 adds the learning allowance and lifts case recall from 50% to 100%.
+- **Generation failure** — TC07 retrieves the 90-day probation policy but the annual-leave-only responder abstains.
+
+An abstention can pass when evidence is insufficient, as in TC06 at top 1. Once the missing passage is retrieved, the same abstention fails. Read sufficiency alongside answer scores. The 100% recall result is limited to these six answerable fixtures.

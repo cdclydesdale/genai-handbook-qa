@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 PROMPT_VERSION = "v1"
-_TEMPLATE = Path(__file__).parent / "prompts" / f"{PROMPT_VERSION}.txt"
+TEMPLATES = {v: Path(__file__).parent / "prompts" / f"{v}.txt" for v in ("v1", "v2")}
 
 
 def parse_handbook(text: str) -> dict[str, str]:
@@ -39,7 +39,7 @@ def parse_handbook(text: str) -> dict[str, str]:
     return {name: " ".join(body) for name, body in sections.items()}
 
 
-def build_prompt(question: str, passages: list[str]) -> str:
+def build_prompt(question: str, passages: list[str], *, version=PROMPT_VERSION) -> str:
     if not isinstance(question, str) or not question.strip():
         raise ValueError("Expected a nonempty question")
     if not isinstance(passages, list) or any(
@@ -47,4 +47,6 @@ def build_prompt(question: str, passages: list[str]) -> str:
     ):
         raise ValueError("Expected a list of nonempty passages")
     payload = {"question": question, "passages": passages}
-    return _TEMPLATE.read_text(encoding="utf-8").strip() + "\n" + json.dumps(payload)
+    if version not in TEMPLATES:
+        raise ValueError("Unknown prompt version")
+    return TEMPLATES[version].read_text(encoding="utf-8").strip() + "\n" + json.dumps(payload)

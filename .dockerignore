@@ -13,3 +13,6 @@
 !prompts/*.txt
 !trace_handbook.py
 !evaluate.py
+!compare_prompts.py
+!retrieval.py
+!compare_retrieval.py

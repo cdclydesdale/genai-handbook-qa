@@ -75,6 +75,10 @@ def score(case):
     return results
 
 
+def answer_passes(results):
+    return all(r["value"] for k, r in results.items() if not k.startswith("context_"))
+
+
 def calibrate(cases, judge=score):
     _, name = settings()
     mlflow.set_experiment(name)
@@ -100,7 +104,7 @@ def calibrate(cases, judge=score):
             for metric, result in results.items():
                 mlflow.log_feedback(trace_id=span.trace_id, name=metric, source=source, **result)
                 counts[metric + "_passes"] += int(result["value"])
-            passed = all(r["value"] for k, r in results.items() if not k.startswith("context_"))
+            passed = answer_passes(results)
             matches = passed == (case.human_label in {"correct", "appropriate_abstention"})
             row.update(scores=results, verdict="pass" if passed else "fail", agrees=matches)
             counts["answers_passed" if passed else "answers_failed"] += 1

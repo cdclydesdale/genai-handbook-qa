@@ -3,7 +3,12 @@ name = "mlflow-genai-qa"
 version = "0.1.0"
 description = "Employee handbook QA and MLflow evaluation"
 requires-python = ">=3.12,<3.13"
-dependencies = ["mlflow==3.18.0"]
+dependencies = [
+    "chromadb>=1.5.9",
+    "httpx[socks]>=0.29.0",
+    "mlflow==3.18.0",
+    "tokenizers<1",
+]
 
 [dependency-groups]
 dev = ["pytest==8.4.2"]
@@ -18,6 +23,7 @@ testpaths = ["tests"]
 addopts = "--strict-markers -m 'not live'"
 markers = [
     "unit: isolated checks",
+    "retrieval: handbook vector search and evidence quality",
     "integration: MLflow tracking checks",
     "evaluation: answer quality",
     "regression: regression checks",
