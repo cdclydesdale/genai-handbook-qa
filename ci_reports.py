@@ -38,7 +38,7 @@ def prepare():
     dest = root / "reviewed"
     if dest.exists():
         shutil.rmtree(dest)
-    shutil.copytree(root / "coverage", dest / "coverage")
+    shutil.copytree(root / "coverage", dest / "coverage", ignore=shutil.ignore_patterns(".gitignore"))
     (dest / "tests.html").write_text(page)
     for path in dest.rglob("*"):
         if path.is_file() and re.search(rb"sk-[A-Za-z0-9_-]{24,}|gh[pousr]_[a-zA-Z0-9]{30,}|BEGIN [A-Z ]*PRIVATE KEY|test-only-key-must-never-be-traced", path.read_bytes()):

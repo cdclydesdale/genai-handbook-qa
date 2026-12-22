@@ -221,3 +221,16 @@ Handbook QA runs isolated units on push and the offline suite against a temporar
 To exercise the failure path, manually dispatch Handbook QA with regression checked. Only the runner changes RG01 from 20 to 99 expected days. Confirm that case fails, then dispatch the same SHA with regression unchecked.
 
 The separate Manual handbook provider check is disabled unless confirmed on main. Before use, protect the handbook-live environment with approval and main-only deployment, add OPENAI_API_KEY as an environment secret and HANDBOOK_MODEL as an environment variable for a compatible Chat Completions model. Never put credentials in workflow inputs. Limit each approval to one RG01 request, at most 1,024 prompt bytes and 64 completion tokens, without retries. Check model rates before approval. These limits bound usage, not a dollar amount. The job uses ephemeral SQLite for tracking and publishes only verdict and IDs. A provider error receives no quality score. The numeric check only tests the expected day count. Full live testing belongs to Phase 3.
+
+### Phase 2 · MLF-11 · Compare local and CI evidence
+
+Use a clean checkout of the exact SHA from a successful Handbook QA run. Substitute its numeric Actions run ID below. Run the steps together so the manifest describes fresh results.
+
+```bash
+uv sync --locked --group reporting
+bash report.sh && uv run --locked --group reporting python ci_reports.py
+gh run download RUN_ID -n "handbook-$(git rev-parse HEAD)" -D reports/from-ci
+uv run --locked --group reporting python verify_ci.py reports/from-ci
+```
+
+Compare the case IDs and outcomes, fixture hashes, commit and lockfile. MLflow generates different run IDs per execution. Download the intentional failure separately and confirm only RG01 fails. A successful offline comparison does not verify live provider access.
