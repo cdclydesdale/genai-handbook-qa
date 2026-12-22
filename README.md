@@ -1,6 +1,6 @@
 # MLflow GenAI QA
 
-Phase 1 starts with a tracking smoke test. It writes a tagged run and a JSON artifact, then downloads and validates it. No model or API key is required. [Eight labeled handbook cases](datasets/README.md) are available. Run `uv run --locked pytest -m unit` to validate them. An offline trace is available for TC01. Offline scoring and Chroma retrieval are available. Live generation and live judging are planned.
+Phase 1 starts with a tracking smoke test. It writes a tagged run and a JSON artifact, then downloads and validates it. No model or API key is required. [Eight labeled handbook cases](datasets/README.md) are available. Run `uv run --locked pytest -m unit` to validate them. An offline trace is available for TC01. Offline scoring and Chroma retrieval are available. See [CI tests and reports](#ci-tests-and-reports) to run the suite and inspect failures.
 
 ## Tech stack
 
@@ -9,6 +9,7 @@ Phase 1 starts with a tracking smoke test. It writes a tagged run and a JSON art
 | Python 3.12 | Handbook parsing, prompt construction, offline response generation and evaluation |
 | uv | Manage dependencies in pyproject.toml and reproduce installations from uv.lock |
 | pytest | Run unit, integration and evaluation tests with fixtures, markers and JUnit XML reports |
+| pytest-html and pytest-cov | Generate a standalone test report and line-level coverage |
 | MLflow | Track experiments, runs, artifacts, retrieval traces and assessment rationales |
 | SQLite | Store MLflow metadata locally or in the Docker tracking volume |
 | ChromaDB 1.5.9 | Index handbook sections by stable ID and retrieve passages for each question |
@@ -16,7 +17,7 @@ Phase 1 starts with a tracking smoke test. It writes a tagged run and a JSON art
 | Docker and Docker Compose | Build the test runner and expose the MLflow service on port 5001 |
 | Git, GitHub and GitHub Actions | Version the project and run the locked offline pytest suite in CI |
 
-Markdown holds the policy text and prompt files use plain text. JSON keeps model inputs separate from reference facts and expected scores. The current responder and scorer run locally. Live LLM calls, an LLM judge, Allure and pytest-xdist are planned for Phase 3.
+Markdown holds the policy text and prompt files use plain text. JSON keeps model inputs separate from reference facts and expected scores. The current responder and scorer run locally. A separate manual workflow can call OpenAI. Live pytest cases, a live judge, Allure and pytest-xdist are planned for Phase 3.
 
 ## Clone and set up
 
@@ -84,7 +85,7 @@ See [the plan](docs/plan.md) and [Notion](https://app.notion.com/p/43ed4a5991888
 
 Install uv with `brew install uv` on macOS. Docker and GitHub Actions use uv 0.13.9. Commit pyproject.toml and uv.lock together. The lock targets macOS and Linux on Python 3.12. Use `uv add PACKAGE` for runtime dependencies and `uv add --dev PACKAGE` for testing. Run `uv lock --check` after edits. Docker installs the locked environment during the image build. The GitHub Actions smoke job uses the same lock and runs without model credentials.
 
-Future optional groups (not installed yet) will use `uv add --group reporting pytest-html pytest-cov`, then `uv add --group reporting allure-pytest` and `uv add --group parallel pytest-xdist`. Include the desired group with `uv run --group GROUP pytest`. Allure CLI is a separate tool.
+The locked `reporting` group includes pytest-html and pytest-cov. Install it with `uv sync --locked --group reporting`. Allure and parallel execution are planned separately.
 
 ## Handbook unit tests
 
@@ -214,13 +215,63 @@ open reports/coverage/index.html
 
 The default uses SQLite and excludes live tests. For Docker-hosted tracking, start the server with `docker compose up -d --build --wait mlflow`, then run `HANDBOOK_OFFLINE=0 MLFLOW_TRACKING_URI=http://127.0.0.1:5001 bash report.sh`. The responder stays deterministic. Filter the standalone pytest report by outcome. Select a module in coverage to inspect missing lines. Keep the entire coverage folder together. Reports are ignored by Git. Review failure logs, paths, environment metadata and source code for secrets before sharing.
 
-### Phase 2 · MLF-09 · GitHub Actions
+## CI tests and reports
 
-Handbook QA runs isolated units on push and the offline suite against a temporary Docker MLflow server on pushes, pull requests and manual runs. Download the handbook artifact from Actions within seven days. The summary lists ephemeral MLflow run IDs. The upload strips pytest environment metadata and logs, checks common key patterns and excludes raw XML and tracking storage. Coverage contains source code. Inspect it before sharing externally.
+**Normal runs make zero paid model calls.** Open [Handbook QA](https://github.com/cdclydesdale/genai-handbook-qa/actions/workflows/smoke.yml) to run the suite or review an existing run.
 
-To exercise the failure path, manually dispatch Handbook QA with regression checked. Only the runner changes RG01 from 20 to 99 expected days. Confirm that case fails, then dispatch the same SHA with regression unchecked.
+| Trigger | What runs | Where to see results |
+|---|---|---|
+| Push | Unit checks with SQLite, then the full offline suite with Dockerized MLflow | Run summary and downloadable reports if the full suite starts |
+| Pull request | Full offline suite with Dockerized MLflow | Run summary and downloadable reports |
+| Manual Handbook QA | Same offline suite, with an optional failure demonstration | Run summary and downloadable reports |
+| Manual handbook provider check | One billable RG01 request if confirmed on main | Separate summary with verdict, run ID and trace ID |
 
-The separate Manual handbook provider check is disabled unless confirmed on main. Before use, protect the handbook-live environment with approval and main-only deployment, add OPENAI_API_KEY as an environment secret and HANDBOOK_MODEL as an environment variable for a compatible Chat Completions model. Never put credentials in workflow inputs. Limit each approval to one RG01 request, at most 1,024 prompt bytes and 64 completion tokens, without retries. Check model rates before approval. These limits bound usage, not a dollar amount. The job uses ephemeral SQLite for tracking and publishes only verdict and IDs. A provider error receives no quality score. The numeric check only tests the expected day count. Full live testing belongs to Phase 3.
+### Run the offline suite
+
+1. In **Actions → Handbook QA → Run workflow**, select the branch and leave **Intentionally break RG01 on this runner** unchecked.
+2. Select **Run workflow** and open the new run. Expand the **offline** job to see the commands and pytest output.
+3. The [workflow](.github/workflows/smoke.yml) installs Python from `.python-version` and runs `uv sync --locked --group reporting`. Pushes first run `pytest -m 'unit and not live'`. These tests also appear in the full suite and count once in the report.
+4. After Compose starts MLflow on the runner's port 5001, [report.sh](report.sh) runs pytest with `-m 'not live'`. Here `HANDBOOK_OFFLINE=0` selects HTTP tracking. The pytest marker keeps live tests out.
+
+To check failure reporting, enable the RG01 option for one manual run. The runner changes the expected leave allowance from 20 to 99 days without editing the repository. Compare the [intentional failure](https://github.com/cdclydesdale/genai-handbook-qa/actions/runs/51191632743) and [clean rerun](https://github.com/cdclydesdale/genai-handbook-qa/actions/runs/51192123365) on the same commit.
+
+### Read the results
+
+Open the run’s **Summary** for the commit, passed count, total tests and MLflow run IDs. For example, the [verified run on ab59a38](https://github.com/cdclydesdale/genai-handbook-qa/actions/runs/51192185005) reported **75/75 passed**. The runner’s temporary MLflow server is removed after the job.
+
+Under **Artifacts**, download `handbook-<commit SHA>` within **7 days**. Extract the ZIP before opening these files.
+
+| File | What to look for |
+|---|---|
+| `tests.html` | Filter by outcome and locate the failed pytest case ID. Open the job log for the full assertion. |
+| `coverage/index.html` | Select a Python module to see uncovered lines. Keep the coverage folder together. |
+| `manifest.json` | Check the commit, individual outcomes, MLflow IDs and checksums for the lockfile, fixtures and report files. |
+
+[Report preparation](ci_reports.py) runs even after a test failure. It removes pytest environment metadata, logs and extras, checks common credential patterns and excludes raw JUnit XML and tracking storage. Coverage includes source code. Review before sharing. If no artifact appears, check the first failed step and **Prepare reviewed report files**. Early setup failures or a missing manifest can prevent upload.
+
+### Current manual live check
+
+**This workflow calls OpenAI directly and bypasses the local MLflow Gateway’s $10 monthly budget.** Leave it disabled if gateway enforcement is required.
+
+Before use, restrict the `handbook-live` environment to main, require approval, store `OPENAI_API_KEY` as an environment secret and set `HANDBOOK_MODEL` to a compatible provider model ID. Never enter credentials in workflow inputs.
+
+Open [Manual handbook provider check](https://github.com/cdclydesdale/genai-handbook-qa/actions/workflows/live.yml), select main and confirm only if you authorize a charge. [live_check.py](live_check.py) sends one request with up to 1,024 prompt bytes and 64 completion tokens, without retries. It checks the expected day count. The summary distinguishes `pass`, `quality_failure` and `provider_error`. Provider errors receive no score. This probe uses temporary SQLite tracking and produces no pytest or Allure report.
+
+### Planned Phase 3 reporting · MLF-18 and MLF-20
+
+The proposed workflow keeps offline pytest as the default. After it passes, an approved manual run on main with `run_live` enabled would run live pytest serially through a budgeted gateway accessible to the runner. A GitHub-hosted runner cannot reach the developer’s Mac at localhost.
+
+Each job will publish its own Allure report and sanitized raw results under `allure-results/offline` or `allure-results/live`. A reporting job will combine raw results from the same run and commit, keeping matching case IDs distinct by mode. It will preserve failures and publish available reports even when tests fail.
+
+**Example of the planned Actions summary** with live execution disabled. Counts and times are illustrative.
+
+| Suite | Passed | Failed | Broken | Skipped | Duration | Report |
+|---|---:|---:|---:|---:|---:|---|
+| Offline | 75 | 0 | 0 | 0 | 38 s | Offline Allure |
+| Live | — | — | — | — | — | Not requested |
+| Total | 75 | 0 | 0 | 0 | 38 s | Offline only |
+
+With both suites selected, the summary will link both reports and the combined report, show MLflow IDs and include live token usage and cost when available. Missing requested results will be flagged as incomplete. An unrequested live suite contributes nothing to totals.
 
 ### Phase 2 · MLF-11 · Compare local and CI evidence
 
