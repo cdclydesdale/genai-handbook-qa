@@ -1,0 +1,25 @@
+[project]
+name = "mlflow-genai-qa"
+version = "0.1.0"
+description = "Employee handbook QA and MLflow evaluation"
+requires-python = ">=3.12,<3.13"
+dependencies = ["mlflow==3.18.0"]
+
+[dependency-groups]
+dev = ["pytest==8.4.2"]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'darwin' or sys_platform == 'linux'"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "--strict-markers -m 'not live'"
+markers = [
+    "unit: isolated checks",
+    "integration: MLflow tracking checks",
+    "evaluation: answer quality",
+    "regression: regression checks",
+    "live: external model required",
+]

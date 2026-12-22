@@ -1,0 +1,119 @@
+# MLflow GenAI QA
+
+Phase 1 starts with a tracking smoke test. It writes a tagged run and a JSON artifact, then downloads and validates it. No model or API key is required. [Eight labeled handbook cases](datasets/README.md) are available. Run `uv run --locked pytest -m unit` to validate them. An offline trace is available for TC01. Live generation and quality evaluation are planned.
+
+## Clone and set up
+
+Prerequisites: Git with GitHub SSH access, uv and Python 3.12 (managed by uv). Docker Desktop is optional for SQLite runs.
+
+```sh
+git clone git@github.com:cdclydesdale/genai-handbook-qa.git
+cd genai-handbook-qa
+uv sync --locked
+HANDBOOK_OFFLINE=1 uv run --locked pytest -v
+```
+
+If you already have the source, run the last two commands from its root. The first sync requires access to the package registry or a populated cache.
+
+- `datasets/` stores the fictional handbook, labeled answers and expected metric outcomes.
+- `prompts/` contains versioned instructions. `tests/` contains pytest fixtures and suites.
+- `docs/` tracks the project plan. `.github/workflows/` defines CI.
+- `reports/`, `.local/` and `mlruns/` contain generated local data and stay out of Git.
+
+For example, TC01 asks “How much annual leave do I get?” The supplied passage grants 20 days per year, so an answer of 25 days fails both groundedness and correctness.
+
+## Docker Desktop
+
+From the project root, run these commands. Rebuild after editing Python files.
+
+```sh
+docker compose up --build -d --wait mlflow
+docker compose build tests
+docker compose run --rm tests
+docker compose run --rm tests python smoke.py
+```
+
+Open http://127.0.0.1:5001 and find GenAI_Handbook_QA → local-smoke → result.json. Copy the last command's run ID. Check persistence after recreating the server.
+
+```sh
+docker compose down
+docker compose up -d --wait mlflow
+docker compose run --rm tests python smoke.py YOUR_RUN_ID
+docker compose down
+```
+
+Keep the named volume. The -v option to down deletes tracking data. Copy .env.example to .env to override the experiment with GenAI_Handbook_QA_Local or GenAI_Handbook_QA_CI.
+
+## Native Python on macOS
+
+Start Docker Desktop and run `docker compose up -d --wait mlflow` before integration tests.
+
+```sh
+uv sync --locked
+uv run --locked pytest -v
+uv run --locked python smoke.py
+```
+
+Select .venv/bin/python in your IDE. Native commands default to http://127.0.0.1:5001. Compose uses http://mlflow:5000 internally for the same server. An exported MLFLOW_TRACKING_URI overrides the default. Native Python reads exported variables directly.
+
+For isolated SQLite testing without Docker use `HANDBOOK_OFFLINE=1 uv run --locked pytest -v`. This takes precedence over the tracking URI. CI uses this mode. Unit tests require no server.
+
+Run `uv run --locked pytest -m integration -v` to verify the default, Local and CI experiments. The timeout test deliberately leaves a FAILED run named handbook-TC01-timeout and an ERROR trace. They document expected failure handling.
+
+For a user-wide pytest command outside virtual environments, run `uv tool install --python 3.12 pytest==8.4.2`. Keep the project environment active for tests importing MLflow.
+
+See [the plan](docs/plan.md) and [Notion](https://app.notion.com/p/43ed4a59918880769451f3daf96b0602).
+
+## Managing dependencies
+
+Install uv with `brew install uv` on macOS. Docker and GitHub Actions use uv 0.13.9. Commit pyproject.toml and uv.lock together. The lock targets macOS and Linux on Python 3.12. Use `uv add PACKAGE` for runtime dependencies and `uv add --dev PACKAGE` for testing. Run `uv lock --check` after edits. Docker installs the locked environment during the image build. The GitHub Actions smoke job uses the same lock and runs without model credentials.
+
+Future optional groups (not installed yet) will use `uv add --group reporting pytest-html pytest-cov`, then `uv add --group reporting allure-pytest` and `uv add --group parallel pytest-xdist`. Include the desired group with `uv run --group GROUP pytest`. Allure CLI is a separate tool.
+
+## Handbook unit tests
+
+Run `uv run --locked pytest -m unit -v` without Docker or API credentials. To inspect the distractor and missing-evidence cases, use `uv run --locked pytest tests/test_handbook.py -k "TC07 or TC08" -v`.
+
+The parser expects unique Markdown level-two policy headings with nonempty bodies. The v1 prompt preserves the supplied passages in order, including distractors. Empty evidence stays empty so the model can abstain. Tests verify prompt contents before any provider call.
+
+## Trace the annual leave question (TC01)
+
+Run `uv run --locked python trace_handbook.py`. The offline substitute returns the annual leave passage from the v1 prompt. No provider calls, credentials or token counts are involved. The reported duration measures local processing.
+
+For an offline trace run `HANDBOOK_OFFLINE=1 uv run --locked python trace_handbook.py`. To view the SQLite results from this directory, run `uv run --locked mlflow ui --backend-store-uri "sqlite:///$PWD/.local/mlflow.db" --host 127.0.0.1 --port 5002` and open http://127.0.0.1:5002. Select GenAI_Handbook_QA → Traces and find the printed trace ID. Expand handbook_qa to inspect fixed_passages and offline_generation.
+
+To execute inside the Docker network, rebuild with `docker compose build tests` and run `docker compose run --rm tests python trace_handbook.py`. Only explicit offline runs use the separate SQLite store.
+
+## Calibrate the offline rubric (MLF-05)
+
+Run `uv run --locked python evaluate.py` against the local Docker server, or prefix the command with `HANDBOOK_OFFLINE=1` for SQLite. Find the handbook-calibration run and open calibration.json for verdicts, reasons and trace IDs. Each trace has seven code assessments. A judge error or a mismatch with a human verdict returns a nonzero exit code. An intentionally bad example correctly detected is a successful check.
+
+The scorer handles the supplied numeric policy statements and explicit abstentions. It uses topics and quantities, not semantic inference. It can miss qualifiers and phrasing changes. Do not use its calibration agreement to estimate model accuracy. No live judge or provider is called.
+
+- Groundedness checks claims against supplied passages. Relevance checks whether the answer addresses a requested topic. TC03 states a supported leave benefit but the employee asked about remote work.
+- Correctness checks stated facts against the reference. Completeness requires every requested reference fact. TC06 omits the learning allowance.
+- Appropriate abstention checks the answer against the expected behavior. An abstention makes no unsupported factual claim.
+- Context relevance checks for irrelevant or absent passages. Sufficiency checks whether all needed facts are present. These diagnostics do not veto correct answers or abstentions. TC07 contains a distractor and TC08 contains no evidence.
+
+Manual review of the eight fixed samples found no binary disagreements. TC01, TC05, TC07 and TC08 passed. TC02, TC03, TC04 and TC06 failed. Human labels apply to overall verdicts only.
+
+## Select individual evaluation cases (MLF-16)
+
+```sh
+uv run --locked pytest --collect-only -q -m evaluation
+HANDBOOK_OFFLINE=1 uv run --locked pytest -v -m evaluation
+HANDBOOK_OFFLINE=1 uv run --locked pytest -v 'tests/test_evaluation.py::test_handbook_scores[TC04-invented-policy]'
+```
+
+Remove the SQLite prefix to use the running Docker server. Inside Compose, rebuild the test image and use `docker compose run --rm tests python -m pytest -v -m evaluation`.
+
+Each selected case writes one MLflow calibration run and trace without calling a provider. A passing test means all seven assessments and the answer verdict matched the reviewed baseline. For example, TC04 must fail groundedness because the handbook gives no maternity leave duration. A mismatch reports the case ID, trace ID, expected and actual values, and the metric rationale. Look up the trace in the matching MLflow store. Run evaluate.py separately for a single aggregate calibration report.
+
+## Reproduce the MLF-10 baseline
+
+From a clean checkout, run `git rev-parse HEAD`, `uv sync --locked` and then one of these paths. Each run pair uses the same store. The script writes JUnit XML, logs, IDs and the verified summary under a unique reports/ directory.
+
+- SQLite without a server: `HANDBOOK_OFFLINE=1 bash baseline.sh`.
+- Mac pytest against Docker: start Docker Desktop, run `docker compose up --build -d --wait mlflow`, unset HANDBOOK_OFFLINE and MLFLOW_TRACKING_URI, then run `bash baseline.sh`. Use the Docker persistence procedure above with the run ID from smoke.txt. Run `docker compose build tests` before testing inside containers.
+
+The verifier checks matching test IDs, no skips or errors, independent runs and traces, stored inputs, answers, seven assessments per sample and their rationales. It checks the eight labeled examples, not live model quality. For MLF-11 compare the same commit and selected test IDs with CI. Retain the reports before removing the tracking store.

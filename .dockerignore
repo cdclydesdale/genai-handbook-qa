@@ -1,0 +1,15 @@
+*
+!pyproject.toml
+!smoke.py
+!uv.lock
+!tests/
+!tests/*.py
+!handbook_data.py
+!datasets/
+!datasets/*.json
+!datasets/*.md
+!handbook.py
+!prompts/
+!prompts/*.txt
+!trace_handbook.py
+!evaluate.py

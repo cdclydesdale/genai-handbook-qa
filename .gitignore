@@ -221,3 +221,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# MLflow handbook QA
+.env
+.venv/
+.local/
+__pycache__/
+.pytest_cache/
+*.db*
+mlruns/
+mlartifacts/
+reports/
+.DS_Store

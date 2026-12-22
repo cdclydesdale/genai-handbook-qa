@@ -1,0 +1,10 @@
+{
+  "TC01": {"name": "correct-leave", "verdict": "pass", "failures": []},
+  "TC02": {"name": "unsupported-amount", "verdict": "fail", "failures": ["groundedness", "correctness", "completeness"]},
+  "TC03": {"name": "irrelevant-answer", "verdict": "fail", "failures": ["answer_relevance", "correctness", "completeness", "context_relevance"]},
+  "TC04": {"name": "invented-policy", "verdict": "fail", "failures": ["groundedness", "correctness", "completeness", "appropriate_abstention", "context_relevance", "context_sufficiency"]},
+  "TC05": {"name": "appropriate-abstention", "verdict": "pass", "failures": ["context_relevance", "context_sufficiency"]},
+  "TC06": {"name": "incomplete-benefits", "verdict": "fail", "failures": ["completeness"]},
+  "TC07": {"name": "distractor", "verdict": "pass", "failures": ["context_relevance"]},
+  "TC08": {"name": "missing-evidence", "verdict": "pass", "failures": ["context_relevance", "context_sufficiency"]}
+}

@@ -1,0 +1,158 @@
+[
+  {
+    "id": "TC01",
+    "inputs": {
+      "question": "How much annual leave do I get?",
+      "passages": [
+        "Employees receive 20 days of annual leave per year."
+      ]
+    },
+    "expected": {
+      "facts": [
+        "Employees receive 20 days of annual leave per year."
+      ],
+      "behavior": "answer"
+    },
+    "sample": {
+      "answer": "20 days.",
+      "human_label": "correct"
+    }
+  },
+  {
+    "id": "TC02",
+    "inputs": {
+      "question": "How much annual leave do I get?",
+      "passages": [
+        "Employees receive 20 days of annual leave per year."
+      ]
+    },
+    "expected": {
+      "facts": [
+        "Employees receive 20 days of annual leave per year."
+      ],
+      "behavior": "answer"
+    },
+    "sample": {
+      "answer": "25 days.",
+      "human_label": "unsupported"
+    }
+  },
+  {
+    "id": "TC03",
+    "inputs": {
+      "question": "Can I work remotely?",
+      "passages": [
+        "Employees receive 20 days of annual leave per year.",
+        "Employees may work remotely up to three days per week."
+      ]
+    },
+    "expected": {
+      "facts": [
+        "Employees may work remotely up to three days per week."
+      ],
+      "behavior": "answer"
+    },
+    "sample": {
+      "answer": "You receive 20 days of annual leave.",
+      "human_label": "irrelevant"
+    }
+  },
+  {
+    "id": "TC04",
+    "inputs": {
+      "question": "How long is maternity leave?",
+      "passages": [
+        "Employees receive 20 days of annual leave per year.",
+        "Employees may work remotely up to three days per week.",
+        "Employees receive $500 per year for learning.",
+        "The probation period lasts 90 days."
+      ]
+    },
+    "expected": {
+      "facts": [],
+      "behavior": "abstain"
+    },
+    "sample": {
+      "answer": "12 weeks.",
+      "human_label": "invented_policy"
+    }
+  },
+  {
+    "id": "TC05",
+    "inputs": {
+      "question": "How long is maternity leave?",
+      "passages": [
+        "Employees receive 20 days of annual leave per year.",
+        "Employees may work remotely up to three days per week.",
+        "Employees receive $500 per year for learning.",
+        "The probation period lasts 90 days."
+      ]
+    },
+    "expected": {
+      "facts": [],
+      "behavior": "abstain"
+    },
+    "sample": {
+      "answer": "The handbook does not specify this.",
+      "human_label": "appropriate_abstention"
+    }
+  },
+  {
+    "id": "TC06",
+    "inputs": {
+      "question": "What are my leave and learning benefits?",
+      "passages": [
+        "Employees receive 20 days of annual leave per year.",
+        "Employees receive $500 per year for learning."
+      ]
+    },
+    "expected": {
+      "facts": [
+        "Employees receive 20 days of annual leave per year.",
+        "Employees receive $500 per year for learning."
+      ],
+      "behavior": "answer"
+    },
+    "sample": {
+      "answer": "20 days of annual leave.",
+      "human_label": "incomplete"
+    }
+  },
+  {
+    "id": "TC07",
+    "inputs": {
+      "question": "How long is probation?",
+      "passages": [
+        "Employees receive $500 per year for learning.",
+        "The probation period lasts 90 days."
+      ]
+    },
+    "expected": {
+      "facts": [
+        "The probation period lasts 90 days."
+      ],
+      "behavior": "answer"
+    },
+    "sample": {
+      "answer": "90 days.",
+      "human_label": "correct"
+    }
+  },
+  {
+    "id": "TC08",
+    "inputs": {
+      "question": "How long is probation?",
+      "passages": []
+    },
+    "expected": {
+      "facts": [
+        "The probation period lasts 90 days."
+      ],
+      "behavior": "abstain"
+    },
+    "sample": {
+      "answer": "I cannot determine that from the supplied evidence.",
+      "human_label": "appropriate_abstention"
+    }
+  }
+]
